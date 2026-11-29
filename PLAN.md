@@ -24,6 +24,7 @@ discovery packets (unicast; multicast from WSL does not reach Windows applicatio
 | Receiver modes | not pixel-cast's business: it sends E1.31, whatever the receiver does with it |
 | Wiring | pixel-cast puts pictures in the order the LEDs are wired (`layout`: rows or columns, straight or serpentine; `origin`: corner of the first LED). Decision of 2026-11-26, reversing a morning decision after tests on a real receiver: ESPHome's E1.31 effect takes values in LED order with no mapping, and a serpentine of columns (common 8 x 32 panels) cannot be remapped on the receiver at all |
 | Releases | our own GitHub Actions workflow rather than `cargo-dist` (decision of 2026-11-26): one binary with no C library builds simply on native runners, `cargo-dist`'s installers add little here, and the Docker images need a workflow anyway |
+| Installing from a clone or a fork | `cargo install --path . --locked`, documented in the README (decision of 2026-11-29): Cargo puts the binary in `~/.cargo/bin`, already on the `PATH` with rustup, on every platform; no `Makefile`, install script or `curl \| sh` installer. The `--git` form installs this repository, not a fork. The release workflow names only `github.repository`, so a fork publishes its own releases and images |
 | Colour order | the receiver's job: pixel-cast sends RGB (ESPHome, for one, sets the colour order of its strip) |
 
 ## First version: the command line
@@ -163,6 +164,8 @@ compares it with the source.
 - Docker images on `ghcr.io/docteurzoidberg/pixel-cast` for amd64 and arm64, built from the release's musl
   binaries (`docker/Dockerfile`): `latest` and `X.Y.Z`, the binary alone on `scratch` (about 2 MB); `ffmpeg` and
   `X.Y.Z-ffmpeg`, on Alpine with ffmpeg. Target file in `/config`, CID kept in `/data`.
+- From source: `cargo install --git` (this repository) or `cargo install --path . --locked` (a clone or a fork),
+  into `~/.cargo/bin`.
 - `cargo install pixel-cast` once published on crates.io.
 
 ## Typical uses

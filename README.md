@@ -33,6 +33,18 @@ Or from source, with a [Rust toolchain](https://rustup.rs) (1.85 or later):
 cargo install --git https://github.com/docteurzoidberg/pixel-cast
 ```
 
+From a clone (or a fork), to install the code you have checked out:
+
+```bash
+cargo install --path . --locked
+```
+
+Either way, Cargo puts the binary in `~/.cargo/bin`, which rustup adds to the `PATH`. Run the same command again to
+update it, and `cargo uninstall pixel-cast` to remove it. `--locked` builds with the dependency versions of
+`Cargo.lock`, the ones the CI tests. Add `--root /usr/local` (with `sudo`) to install for every user in
+`/usr/local/bin`, or `--target x86_64-unknown-linux-musl` (after `rustup target add x86_64-unknown-linux-musl`) for
+a static binary to copy to other machines.
+
 Videos need [ffmpeg](https://ffmpeg.org/download.html) on the `PATH`; everything else works without it.
 
 ### Docker
@@ -299,6 +311,11 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 The tests send nothing on the network: they stream to a receiver on the loopback interface, which rebuilds the
 pictures. The video tests need ffmpeg and are skipped without it.
+
+The release workflow (`.github/workflows/release.yml`) names nothing but the repository it runs in: in a fork, a
+`vX.Y.Z` tag matching the version in `Cargo.toml` publishes the fork's own release and its images on
+`ghcr.io/<owner>/pixel-cast`. Run by hand, it builds everything and publishes nothing. The images start private on
+ghcr.io: make the package public in its settings for others to pull it.
 
 ## License
 
