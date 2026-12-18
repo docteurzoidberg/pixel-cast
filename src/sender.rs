@@ -214,15 +214,19 @@ pub struct Stream {
     discovery: Vec<Vec<u8>>,
     next_discovery: Option<Instant>,
     last_error: Option<SendError>,
+    /// Time between two packets of a frame (None: all at once), see [`Target::packet_interval`].
+    packet_interval: Option<Duration>,
 }
 
 impl Stream {
     pub fn open(target: &Target) -> Result<Self, SendError> {
-        Ok(Stream::new(
+        let mut stream = Stream::new(
             Sender::open(&target.destination)?,
             target.source.clone(),
             target.geometry,
-        ))
+        );
+        stream.set_packet_interval(target.packet_interval());
+        Ok(stream)
     }
 
     pub fn new(sender: Sender, source: Source, geometry: Geometry) -> Self {
@@ -237,7 +241,14 @@ impl Stream {
             discovery,
             next_discovery: None,
             last_error: None,
+            packet_interval: None,
         }
+    }
+
+    /// Spreads a frame's packets, one every `interval` (None: all at once). Waits in [`Stream::send_frame`], from
+    /// its first packet: a late wake-up is caught up by the following packets, never by the next frame.
+    pub fn set_packet_interval(&mut self, interval: Option<Duration>) {
+        self.packet_interval = interval.filter(|interval| !interval.is_zero());
     }
 
     pub fn geometry(&self) -> Geometry {
@@ -283,6 +294,8 @@ impl Stream {
         self.send_discovery(now);
         let mut wired = std::mem::take(&mut self.wired);
         let frame = self.geometry.to_wiring_order(frame, &mut wired);
+        let started = Instant::now();
+        let mut slot = 0u32;
         for (i, (universe, values)) in self.geometry.split(frame).enumerate() {
             let state = &mut self.universes[i];
             debug_assert_eq!(state.universe, universe);
@@ -290,6 +303,15 @@ impl Stream {
                 sent.suppressed += 1;
                 continue;
             }
+            if let Some(interval) = self.packet_interval {
+                if let Some(wait) =
+                    (started + interval * slot).checked_duration_since(Instant::now())
+                {
+                    std::thread::sleep(wait);
+                }
+                slot += 1;
+            }
+            let state = &mut self.universes[i];
             let sequence = state.next_sequence();
             sacn::write_data_packet(
                 &mut self.buffer,

@@ -240,6 +240,7 @@ pub fn dry_run(json: bool, target: &Target, source: &str) {
         "universes: {first}-{last} ({per_universe} lights each, {in_last} in the last)"
     );
     let _ = writeln!(text, "frame rate: {fps} fps");
+    let _ = writeln!(text, "spread: {}", spread_text(target));
     let _ = writeln!(text, "source name: {}", target.source.name());
     let _ = writeln!(text, "priority: {}", target.source.priority());
     let _ = writeln!(text, "cid: {}", target.source.cid());
@@ -307,6 +308,17 @@ pub fn describe(target: &Target) -> String {
     )
 }
 
+fn spread_text(target: &Target) -> String {
+    match target.packet_interval() {
+        Some(interval) => format!(
+            "{:.0} % of each frame's time, a packet every {} us",
+            target.spread * 100.0,
+            interval.as_micros()
+        ),
+        None => "none, a frame's packets all at once".to_owned(),
+    }
+}
+
 fn target_fields(event: &mut Json, target: &Target) {
     match &target.destination {
         Destination::Unicast { hosts, port } => {
@@ -334,6 +346,7 @@ fn target_fields(event: &mut Json, target: &Target) {
     event.int("universes", geometry.universe_count() as u64);
     event.int("lights_per_universe", geometry.lights_per_universe().into());
     event.num("fps", target.fps);
+    event.num("spread", target.spread);
     event.int("priority", target.source.priority().into());
     event.str("source_name", target.source.name());
     event.str("cid", &target.source.cid().to_string());

@@ -81,6 +81,10 @@ struct Cli {
     /// Component identifier [default: one kept per machine].
     #[arg(long, global = true, value_name = "UUID")]
     cid: Option<Cid>,
+    /// Spread a frame's packets over this share of the frame's time, 0 to 1, rather than all at once: receivers on
+    /// Wi-Fi lose packets of a burst [default: 0].
+    #[arg(long, global = true, value_name = "SHARE")]
+    spread: Option<f64>,
 
     /// How pictures of another shape fill the matrix: contain, cover or stretch.
     #[arg(long, global = true, default_value = "contain")]
@@ -362,6 +366,7 @@ fn resolve_target(cli: &Cli, reporter: &mut Reporter) -> Result<Target, Failure>
         fps: cli.fps,
         priority: cli.priority,
         source_name: cli.source_name.clone(),
+        spread: cli.spread,
     };
     let spec = match &cli.target {
         Some(name) => {

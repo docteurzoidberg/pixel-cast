@@ -221,3 +221,26 @@ fn the_stream_lists_its_universes_for_monitors() {
     }
     assert_eq!(discoveries, 1);
 }
+
+#[test]
+fn a_spread_frame_takes_its_share_of_the_frame_time() {
+    let receiver = Receiver::bind();
+    let spec = TargetSpec {
+        host: Some(Hosts::One("127.0.0.1".into())),
+        port: Some(receiver.port()),
+        size: Some("192x64".into()),
+        fps: Some(10.0),
+        spread: Some(0.5),
+        ..TargetSpec::default()
+    };
+    let mut stream = Stream::open(&spec.resolve(Cid([9; 16])).unwrap()).unwrap();
+    let frame = vec![7u8; stream.geometry().frame_len()];
+    // 73 packets over half of 100 ms: the last one leaves 72 intervals of 685 us after the first
+    let started = Instant::now();
+    let sent = stream.send_frame(&frame, Instant::now());
+    let took = started.elapsed();
+    assert_eq!(sent.packets, 73);
+    assert!(took >= Duration::from_millis(49), "{took:?}");
+    assert!(took < Duration::from_millis(100), "{took:?}");
+    assert_eq!(receiver.receive(73).len(), 73);
+}

@@ -10,6 +10,7 @@
 //! origin = "top-left"        # corner of the first LED
 //! fps = 30
 //! priority = 100
+//! spread = 0.8               # a frame's packets over 80 % of the frame's time (0: all at once)
 //! ```
 
 use std::collections::BTreeMap;
@@ -28,6 +29,8 @@ pub const DEFAULT_FPS: f64 = 30.0;
 pub const MAX_FPS: f64 = 1000.0;
 pub const DEFAULT_SOURCE_NAME: &str = "pixel-cast";
 pub const DEFAULT_MULTICAST_TTL: u32 = 1;
+/// A frame's packets all at once, unless asked otherwise.
+pub const DEFAULT_SPREAD: f64 = 0.0;
 
 /// One target as written in the file or given on the command line: every field may be missing.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -54,6 +57,8 @@ pub struct TargetSpec {
     pub fps: Option<f64>,
     pub priority: Option<u8>,
     pub source_name: Option<String>,
+    /// Share of a frame's time over which its packets are spread, 0 to 1 (0: all at once).
+    pub spread: Option<f64>,
 }
 
 /// One host or several.
@@ -90,6 +95,7 @@ impl TargetSpec {
             fps: self.fps.or(fallback.fps),
             priority: self.priority.or(fallback.priority),
             source_name: self.source_name.or(fallback.source_name),
+            spread: self.spread.or(fallback.spread),
         }
     }
 
@@ -134,6 +140,10 @@ impl TargetSpec {
         if !(fps > 0.0 && fps <= MAX_FPS) {
             return Err(TargetError::Fps(fps));
         }
+        let spread = self.spread.unwrap_or(DEFAULT_SPREAD);
+        if !(0.0..=1.0).contains(&spread) {
+            return Err(TargetError::Spread(spread));
+        }
         let source = Source::new(
             cid,
             self.source_name.as_deref().unwrap_or(DEFAULT_SOURCE_NAME),
@@ -144,6 +154,7 @@ impl TargetSpec {
             geometry,
             fps,
             source,
+            spread,
         })
     }
 }
@@ -155,6 +166,19 @@ pub struct Target {
     pub geometry: Geometry,
     pub fps: f64,
     pub source: Source,
+    /// Share of a frame's time over which its packets are spread, 0 to 1 (0: all at once).
+    pub spread: f64,
+}
+
+impl Target {
+    /// The time between two packets of a frame, or None to send them all at once: a frame of all the universes in
+    /// `spread` of a frame's time. Receivers on Wi-Fi lose packets of a burst; spread, they get them all.
+    pub fn packet_interval(&self) -> Option<std::time::Duration> {
+        let universes = self.geometry.universe_count();
+        (self.spread > 0.0 && universes > 1).then(|| {
+            std::time::Duration::from_secs_f64(self.spread / (self.fps * universes as f64))
+        })
+    }
 }
 
 /// Where packets go.
@@ -267,6 +291,7 @@ pub enum TargetError {
     HostAndMulticast,
     NoSize,
     Fps(f64),
+    Spread(f64),
     Geometry(GeometryError),
     Header(HeaderError),
 }
@@ -310,6 +335,9 @@ impl fmt::Display for TargetError {
                 f,
                 "the frame rate must be above 0 and at most {MAX_FPS}: {fps}"
             ),
+            TargetError::Spread(spread) => {
+                write!(f, "the spread must be from 0 to 1: {spread}")
+            }
             TargetError::Geometry(error) => error.fmt(f),
             TargetError::Header(error) => error.fmt(f),
         }
@@ -439,6 +467,24 @@ mod tests {
     }
 
     #[test]
+    fn a_spread_frame_shares_the_frame_time_between_its_packets() {
+        let spec = |spread: Option<f64>| TargetSpec {
+            host: Some(Hosts::One("192.0.2.50".into())),
+            size: Some("192x64".into()),
+            spread,
+            ..TargetSpec::default()
+        };
+        let all_at_once = spec(None).resolve(cid()).unwrap();
+        assert_eq!(all_at_once.spread, 0.0);
+        assert_eq!(all_at_once.packet_interval(), None);
+        // 73 universes in 80 % of 1/30 s: a packet every 365 us
+        let spread = spec(Some(0.8)).resolve(cid()).unwrap();
+        assert_eq!(spread.packet_interval().unwrap().as_micros(), 365);
+        let toml = Targets::parse("[t]\nhost = \"h\"\nsize = \"8x8\"\nspread = 0.5").unwrap();
+        assert_eq!(toml.get("t").unwrap().spread, Some(0.5));
+    }
+
+    #[test]
     fn mistakes_are_reported() {
         let resolve = |text: &str| {
             Targets::parse(text)
@@ -467,6 +513,10 @@ mod tests {
         assert_eq!(
             resolve("[t]\nhost = \"h\"\nsize = \"8x8\"\nfps = 0"),
             Err(TargetError::Fps(0.0))
+        );
+        assert_eq!(
+            resolve("[t]\nhost = \"h\"\nsize = \"8x8\"\nspread = 1.5"),
+            Err(TargetError::Spread(1.5))
         );
         assert!(matches!(
             resolve("[t]\nhost = \"h\"\nsize = \"8x8\"\npriority = 201"),

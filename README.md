@@ -142,6 +142,7 @@ origin = "top-left"        # corner of the first LED
 fps = 30
 priority = 100
 source_name = "pixel-cast"
+spread = 0.8               # a frame's packets over 80 % of its time (0, the default: all at once)
 
 [panel]
 host = "192.0.2.30"
@@ -184,6 +185,7 @@ pixel-cast --host 192.0.2.50 --size 8x8 pattern grid    # no target file needed
 | `--priority <n>` | 100 | E1.31 priority, 0 to 200 |
 | `--source-name <name>` | `pixel-cast` | name receivers show for this source (63 bytes at most) |
 | `--cid <uuid>` | one per machine | component identifier |
+| `--spread <share>` | 0 | spread a frame's packets over this share of the frame's time, 0 to 1 (see below) |
 | `--fit <fit>` | `contain` | `contain`, `cover` or `stretch` |
 | `--background <rrggbb>` | `000000` | colour around and behind pictures |
 | `--duration <time>` | until the source ends | `500ms`, `30s`, `2m`, `1h` |
@@ -216,6 +218,11 @@ Common 8x32 panels, for instance, are usually `serpentine-columns` from the top-
   the last one carries what is left. A 192x64 matrix at 170 lights per universe takes universes 1 to 73.
 - **Pacing**: a fixed-deadline clock, so the frame rate does not drift; when a frame ends too late, missed ticks are
   skipped rather than sent in a burst.
+- **Spreading a frame**: by default a frame's packets leave together, one per universe, as fast as the system sends
+  them. A receiver on Wi-Fi can drop part of such a burst (a 192x64 matrix is 73 packets at once): the universes
+  lost keep their previous picture, and the screen shows stripes or parts that lag behind. `--spread 0.8` sends
+  them one at a time over 80 % of the frame's time instead (365 µs apart for 73 universes at 30 fps); the frame rate
+  does not change, and a frame still leaves before the next one starts. Wired receivers do not need it.
 - **Unchanged data**: as E1.31 §6.6.2 requires, a universe whose values do not change is sent three times, then
   once every 900 ms as a keep-alive, so a still image costs about one packet per universe per second, and receivers
   never drop the source (they do after 2.5 s of silence).
@@ -255,7 +262,7 @@ the last picture. With `--blackout`, a black frame goes out first, and the matri
   `error` (also written to stderr):
 
   ```json
-  {"event":"start","hosts":["192.0.2.50"],"port":5568,"size":"16x16","layout":"rows","origin":"top-left","first_universe":1,"universes":2,"lights_per_universe":170,"fps":30,"priority":100,"source_name":"pixel-cast","cid":"7c9e6679-7425-40de-944b-e07fc1f90ae7","source":"pattern plasma"}
+  {"event":"start","hosts":["192.0.2.50"],"port":5568,"size":"16x16","layout":"rows","origin":"top-left","first_universe":1,"universes":2,"lights_per_universe":170,"fps":30,"spread":0,"priority":100,"source_name":"pixel-cast","cid":"7c9e6679-7425-40de-944b-e07fc1f90ae7","source":"pattern plasma"}
   {"event":"progress","elapsed":1,"frames":31,"packets":62,"datagrams":62,"suppressed":0,"skipped":0,"errors":0,"fps":30.99}
   {"event":"end","reason":"duration","elapsed":2.2,"frames":66,"packets":138,"datagrams":138,"suppressed":0,"skipped":0,"errors":0,"fps":30}
   {"event":"error","code":3,"message":"no/such/picture.png: No such file or directory (os error 2)"}
@@ -276,6 +283,7 @@ the last picture. With `--blackout`, a black frame goes out first, and the matri
   wiring: serpentine-rows, first LED top-left
   universes: 1-2 (170 lights each, 86 in the last)
   frame rate: 30 fps
+  spread: none, a frame's packets all at once
   source name: pixel-cast
   priority: 100
   cid: 7c9e6679-7425-40de-944b-e07fc1f90ae7

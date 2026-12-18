@@ -26,6 +26,7 @@ discovery packets (unicast; multicast from WSL does not reach Windows applicatio
 | Releases | our own GitHub Actions workflow rather than `cargo-dist` (decision of 2026-11-26): one binary with no C library builds simply on native runners, `cargo-dist`'s installers add little here, and the Docker images need a workflow anyway |
 | Installing from a clone or a fork | `cargo install --path . --locked`, documented in the README (decision of 2026-11-29): Cargo puts the binary in `~/.cargo/bin`, already on the `PATH` with rustup, on every platform; no `Makefile`, install script or `curl \| sh` installer. The `--git` form installs this repository, not a fork. The release workflow names only `github.repository`, so a fork publishes its own releases and images |
 | Colour order | the receiver's job: pixel-cast sends RGB (ESPHome, for one, sets the colour order of its strip) |
+| Spreading a frame | `spread` (`--spread`, the target file's `spread`, `TargetSpec::spread` for programs): a frame's packets one at a time over a share of the frame's time, `0` by default (all at once, as before). Decision of 2026-12-18, after a 192 x 64 receiver on Wi-Fi lost 6 to 12 % of the universes of each burst and none spread over 80 % of the frame; off by default so that a release changes nothing for those who do not ask, documented for receivers on Wi-Fi |
 
 ## First version: the command line
 
